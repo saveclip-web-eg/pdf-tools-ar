@@ -31,7 +31,16 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 
 /* ---------- lazy libs ---------- */
-const libs={pdflib:'/pdf-tools-ar/lib/pdf-lib.min.js',pdfjs:'/pdf-tools-ar/lib/pdf.min.js',bidi:'/pdf-tools-ar/lib/bidi.min.js',docx:'/pdf-tools-ar/lib/docx.js',mammoth:'/pdf-tools-ar/lib/mammoth.browser.min.js',h2c:'/pdf-tools-ar/lib/html2canvas.min.js',jszip:'/pdf-tools-ar/lib/jszip.min.js',tess:'/pdf-tools-ar/lib/tesseract.min.js'};
+const libs={pdflib:'/pdf-tools-ar/lib/pdf-lib.min.js',pdfjs:'/pdf-tools-ar/lib/pdf.min.js',bidi:'/pdf-tools-ar/lib/bidi.min.js',docx:'/pdf-tools-ar/lib/docx.js',mammoth:'/pdf-tools-ar/lib/mammoth.browser.min.js',h2c:'/pdf-tools-ar/lib/html2canvas.min.js',jszip:'/pdf-tools-ar/lib/jszip.min.js',tess:'/pdf-tools-ar/lib/tesseract.min.js',fontkit:'/pdf-tools-ar/lib/fontkit.umd.js'};
+let AFONT=null;
+/* hidden text layer: order the line so a reader extracts the logical text */
+function w2pPrep(s){
+  const A=/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/,L=/[A-Za-z\u00C0-\u024F]/;
+  const revD=t=>t.replace(/[0-9\u0660-\u0669]+/g,m=>[...m].reverse().join(''));
+  let dir='rtl';for(const c of s){if(A.test(c)){dir='rtl';break}if(L.test(c)){dir='ltr';break}}
+  if(dir==='rtl'){let o='',i=0;while(i<s.length){if(L.test(s[i])){let j=i;while(j<s.length&&L.test(s[j]))j++;o+=s.slice(i,j).split(' ').reverse().join(' ');i=j}else{let j=i;while(j<s.length&&!L.test(s[j]))j++;o+=revD(s.slice(i,j));i=j}}return o}
+  let o='',i=0;while(i<s.length){if(A.test(s[i])){let j=i;while(j<s.length&&(A.test(s[j])||(s[j]===' '&&A.test(s[j+1]||''))))j++;o+=revD([...s.slice(i,j)].reverse().join(''));i=j}else{let j=i;while(j<s.length&&!A.test(s[j]))j++;o+=s.slice(i,j);i=j}}return o
+}
 const loaded={};
 function lib(n){
   if(!loaded[n])loaded[n]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=libs[n];s.onload=res;s.onerror=()=>rej(new Error(t('تعذر تحميل مكوّن','Could not load component')+' '+n));document.head.appendChild(s)}).then(()=>{if(n==='pdfjs')pdfjsLib.GlobalWorkerOptions.workerSrc='/pdf-tools-ar/lib/pdf.worker.min.js'});
@@ -1292,10 +1301,27 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
         const pg=d.addPage([PTW,PTH]);
         pg.drawImage(img,{x:(PTW-drawW)/2,y:PTH-drawH,width:drawW,height:drawH});
         cv.width=cv.height=1;
+        try{
+          if(!AFONT){await lib('fontkit');if(window.fontkit)d.registerFontkit(window.fontkit);const fb=await fetch('/pdf-tools-ar/lib/Amiri-Regular.ttf').then(r=>r.arrayBuffer());AFONT=await d.embedFont(fb,{subset:true})}
+          const td=document.createElement('div');td.innerHTML=L.pages[i].join('');
+          td.style.cssText='position:absolute;left:-20000px;top:0;width:'+W+'px;font:16px/1.75 "Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif';
+          document.body.appendChild(td);
+          const lines=(td.innerText||td.textContent||'').split('\n').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean);
+          td.remove();
+          const lh=Math.max(9,Math.min(14,(PTH-30)/Math.max(1,lines.length)));let ty=PTH-14;
+          const col=PDFLib.rgb(0,0,0);
+          for(const ln of lines){
+            if(ty<14)break;
+            const v=w2pPrep(ln);
+            let wid=10;try{wid=AFONT.widthOfTextAtSize(v,10)}catch(e){wid=v.length*5}
+            try{pg.drawText(v,{x:Math.max(8,PTW-18-Math.min(wid,PTW-36)),y:ty,size:10,font:AFONT,color:col,opacity:0})}catch(e){}
+            ty-=lh;
+          }
+        }catch(e){console.warn('text layer',e)}
 
       }
       notes.ok.push(t(`الصفحات بمقاس الملف الأصلي وهوامشه، وفواصل الصفحات زي ما هي: ${L.pages.length} صفحة.`,`Pages keep the file's own size, margins and page breaks: ${L.pages.length} page(s).`));
-      notes.warn.push(t('الصفحات بتطلع صور، فالنص مش قابل للتحديد.','Pages come out as pictures, so the text is not selectable.'));
+      notes.ok.push(t('وفيه طبقة نص مخفية، فتقدر تحدّد النص وتنسخه وتدوّر عليه. لو فيه كلمة إنجليزية جوّه جملة عربية ممكن تطلع مقلوبة.','An invisible text layer lets you select, copy and search the text. An English word inside an Arabic sentence may come out reversed.'));
       return {res:[{name:base(f.name)+'.pdf',blob:await saveDoc(d)}],notes};
     }finally{box.remove()}
    }}
