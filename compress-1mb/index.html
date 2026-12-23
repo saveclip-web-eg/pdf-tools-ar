@@ -15,11 +15,12 @@
 <link rel="stylesheet" href="/pdf-tools-ar/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"ضغط PDF إلى ١ ميجا أو أقل","description":"خطوات عملية لتنزيل حجم ملف PDF لحد ١ ميجا أو ٥٠٠ كيلو مع الحفاظ على النص، بأرقام من اختبار حقيقي.","inLanguage":"ar","url":"https://saveclip-web-eg.github.io/pdf-tools-ar/compress-1mb/","author":{"@type":"Person","name":"يوسف شتا"},"publisher":{"@type":"Organization","name":"أدوات PDF"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"هل الضغط بيضيّع النص؟","acceptedAnswer":{"@type":"Answer","text":"في وضع «ضغط الصور» النص بيفضل نص قابل للتحديد والبحث. الأداة بتقارن النص قبل وبعد، ولو النص قلّ بترفض العملية وتسيب ملفك زي ما هو."}},{"@type":"Question","name":"ليه مفيش خانة أكتب فيها ١ ميجا؟","acceptedAnswer":{"@type":"Answer","text":"لأن حجم الملف بيعتمد على صوره مش على عدد صفحاته، فمفيش رقم مضمون. بتختار مستوى الضغط وتشوف الحجم الناتج في بطاقة النتيجة، ولو لسه كبير تجرّب مستوى أقوى."}},{"@type":"Question","name":"إيه أقصى حجم ملف تقدر الأداة تشتغل عليه؟","acceptedAnswer":{"@type":"Answer","text":"١٠٠ ميجا و٣٠٠ صفحة للملف الواحد، والملف بيتعالج جوه متصفحك."}},{"@type":"Question","name":"الملف بيترفع على سيرفر؟","acceptedAnswer":{"@type":"Answer","text":"لأ. الملف بيتقرا ويتضغط جوه متصفحك، ومش بيتبعت لأي سيرفر."}}]}]}</script>
 </head>
-<body>
-<header><div class="bar"><a class="logo" href="/pdf-tools-ar/"><b>PDF</b><span>أدوات PDF</span></a><span class="sp"></span></div></header>
+<body data-tool="compress" data-lang="ar">
+<header><div class="bar"><a class="logo" href="/pdf-tools-ar/"><b>PDF</b><span id="brand">أدوات PDF</span></a><span class="sp"></span><select class="lang" id="langsel" aria-label="Language" style="display:none"><option value="ar">العربية</option></select></div></header>
 <main>
 <section id="seo"><div class="crumb"><a href="https://saveclip-web-eg.github.io/pdf-tools-ar/">كل الأدوات</a> › ضغط PDF إلى ١ ميجا</div><h1>إزاي تضغط PDF لحد ١ ميجا (أو ٥٠٠ كيلو)</h1>
 <p>لو بوابة تقديم أو إيميل بيرفض ملفك لأنه كبير، الحل مش برنامج غالي: أداة الضغط بتاعتنا بتصغّر الصور اللي جوّه الملف وبسيب النص نص. تحت الخطوات بالترتيب، ومعاها أرقام من اختبار حقيقي على ملف ١٢ صفحة.</p></section>
+<section id="tool"><div id="app"></div></section>
 
 <section id="guide">
 <h2>الخطوات</h2>
@@ -73,5 +74,7 @@
 </main>
 <footer id="foot"><span>جميع الحقوق محفوظة © يوسف شتا · ملفاتك بتتعالج على جهازك ومش بتترفع لأي سيرفر</span></footer>
 <script>try{(function(){var k='ptid',id='';try{id=localStorage.getItem(k)||''}catch(e){}if(!id){try{id=(crypto.randomUUID&&crypto.randomUUID())||('x'+Date.now().toString(36)+Math.random().toString(36).slice(2,10))}catch(e){id='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)}try{localStorage.setItem(k,id)}catch(e){}}window.__ptid=id;void(0)&&navigator.sendBeacon("/__u",JSON.stringify({p:location.pathname,r:document.referrer,id:id,w:(navigator.webdriver||window.__nt)?1:0}))})()}catch(e){}</script>
+<script src="/pdf-tools-ar/i18n.js"></script>
+<script src="/pdf-tools-ar/app.js"></script>
 </body>
 </html>

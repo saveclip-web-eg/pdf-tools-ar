@@ -15,11 +15,12 @@
 <link rel="stylesheet" href="/pdf-tools-ar/style.css">
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Article","headline":"تحويل PDF إلى وورد عربي — الدقة الحقيقية","description":"قياس دقة تحويل PDF عربي إلى وورد على ثلاثة ملفات: نص عادي، نص مشكول، وجدول بيانات.","inLanguage":"ar","url":"https://saveclip-web-eg.github.io/pdf-tools-ar/pdf-to-word-arabic/","author":{"@type":"Person","name":"يوسف شتا"},"publisher":{"@type":"Organization","name":"أدوات PDF"}},{"@type":"FAQPage","mainEntity":[{"@type":"Question","name":"هل التحويل بيحافظ على التشكيل؟","acceptedAnswer":{"@type":"Answer","text":"الحروف بتفضل صح، لكن التشكيل بيتأثر: في قياسنا طلعت ٤٨٪ من الكلمات مطابقة بالتشكيل بالحرف، و٩٣٪ مطابقة بعد تجاهل التشكيل. لو النص قرآني أو حديث، راجع التشكيل كلمة كلمة."}},{"@type":"Question","name":"ليه أرقام الجداول بتطلع معكوسة؟","acceptedAnswer":{"@type":"Answer","text":"لأن الأرقام في خلية عربية بتتقرا بترتيب مختلف عن اتجاه الجملة. في قياسنا الرقم 10,483,751 طلع 751 , 483 , 10. راجع أي رقم في جدول قبل ما تعتمد عليه."}},{"@type":"Question","name":"الملف بيترفع على سيرفر؟","acceptedAnswer":{"@type":"Answer","text":"لأ، التحويل بيحصل جوه متصفحك والملف مش بيتبعت لأي سيرفر."}}]}]}</script>
 </head>
-<body>
-<header><div class="bar"><a class="logo" href="/pdf-tools-ar/"><b>PDF</b><span>أدوات PDF</span></a><span class="sp"></span></div></header>
+<body data-tool="pdf-to-word" data-lang="ar">
+<header><div class="bar"><a class="logo" href="/pdf-tools-ar/"><b>PDF</b><span id="brand">أدوات PDF</span></a><span class="sp"></span><select class="lang" id="langsel" aria-label="Language" style="display:none"><option value="ar">العربية</option></select></div></header>
 <main>
 <section id="seo"><div class="crumb"><a href="https://saveclip-web-eg.github.io/pdf-tools-ar/">كل الأدوات</a> › تحويل PDF إلى وورد عربي</div><h1>تحويل PDF إلى وورد عربي — الدقة الحقيقية بالأرقام</h1>
 <p>أغلب المواقع بتقول «تحويل دقيق ١٠٠٪». إحنا قسناها على ٣ ملفات عربية حقيقية، وده اللي طلع. النتيجة كويسة في النص العادي، وفيها حاجتين لازم تراجعهم بعينك: التشكيل وأرقام الجداول.</p></section>
+<section id="tool"><div id="app"></div></section>
 
 <section id="guide">
 <h2>النتيجة المقيسة</h2>
@@ -65,5 +66,7 @@
 </main>
 <footer id="foot"><span>جميع الحقوق محفوظة © يوسف شتا · ملفاتك بتتعالج على جهازك ومش بتترفع لأي سيرفر</span></footer>
 <script>try{(function(){var k='ptid',id='';try{id=localStorage.getItem(k)||''}catch(e){}if(!id){try{id=(crypto.randomUUID&&crypto.randomUUID())||('x'+Date.now().toString(36)+Math.random().toString(36).slice(2,10))}catch(e){id='x'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)}try{localStorage.setItem(k,id)}catch(e){}}window.__ptid=id;void(0)&&navigator.sendBeacon("/__u",JSON.stringify({p:location.pathname,r:document.referrer,id:id,w:(navigator.webdriver||window.__nt)?1:0}))})()}catch(e){}</script>
+<script src="/pdf-tools-ar/i18n.js"></script>
+<script src="/pdf-tools-ar/app.js"></script>
 </body>
 </html>

@@ -1292,6 +1292,7 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
         const pg=d.addPage([PTW,PTH]);
         pg.drawImage(img,{x:(PTW-drawW)/2,y:PTH-drawH,width:drawW,height:drawH});
         cv.width=cv.height=1;
+
       }
       notes.ok.push(t(`الصفحات بمقاس الملف الأصلي وهوامشه، وفواصل الصفحات زي ما هي: ${L.pages.length} صفحة.`,`Pages keep the file's own size, margins and page breaks: ${L.pages.length} page(s).`));
       notes.warn.push(t('الصفحات بتطلع صور، فالنص مش قابل للتحديد.','Pages come out as pictures, so the text is not selectable.'));
