@@ -31,7 +31,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const fmtSize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 
 /* ---------- lazy libs ---------- */
-const libs={pdflib:'/pdf-tools-ar/lib/pdf-lib.min.js',pdfjs:'/pdf-tools-ar/lib/pdf.min.js',bidi:'/pdf-tools-ar/lib/bidi.min.js',docx:'/pdf-tools-ar/lib/docx.js',mammoth:'/pdf-tools-ar/lib/mammoth.browser.min.js',h2c:'/pdf-tools-ar/lib/html2canvas.min.js',jszip:'/pdf-tools-ar/lib/jszip.min.js',tess:'/pdf-tools-ar/lib/tesseract.min.js',fontkit:'/pdf-tools-ar/lib/fontkit.umd.js'};
+const libs={pdflib:'/pdf-tools-ar/lib/pdf-lib.min.js',pdfjs:'/pdf-tools-ar/lib/pdf.min.js',bidi:'/pdf-tools-ar/lib/bidi.min.js',docx:'/pdf-tools-ar/lib/docx.js',mammoth:'/pdf-tools-ar/lib/mammoth.browser.min.js',h2c:'/pdf-tools-ar/lib/html2canvas.min.js',jszip:'/pdf-tools-ar/lib/jszip.min.js',tess:'/pdf-tools-ar/lib/tesseract.min.js',fontkit:'/pdf-tools-ar/lib/fontkit.umd.js',arabicRepair:'/pdf-tools-ar/lib/arabic-repair.js'};
 let AFONT=null;
 /* hidden text layer: order the line so a reader extracts the logical text */
 function w2pPrep(s){
@@ -1383,6 +1383,18 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
     const img=await d.embedJpg(await u8(cv,'image/jpeg',.9));const p=d.addPage([595.28,841.89]);const w=595.28,hh=h*595.28/W;p.drawImage(img,{x:0,y:841.89-hh,width:w,height:hh});cv.width=cv.height=1}
    return {res:[{name:base(f.name)+'.pdf',blob:await saveDoc(d)}],notes}}
   finally{box.remove()}}},
+{id:'arabic-repair',cat:'conv',ic:I('check'),col:'#fef9c3',n:['إصلاح نص PDF عربي','Repair Arabic PDF text'],d:['يصلّح طبقة النص في ملفات PDF القديمة اللي النص فيها بيطلع رموز أو مربعات، من غير ما شكل الصفحة يتغير.','Rebuilds the text layer of old PDFs whose text comes out as symbols or boxes, without changing how the page looks.'],accept:PDF,
+ steps:[['ارفع الملف','Add a PDF'],['اضغط إصلاح','Press Repair'],['نزّل الملف','Download']],
+ async run(c){c.prog(.08,t('قراءة الملف…','Reading the file…'));await lib('arabicRepair');const AR=window.ArabicRepair;
+  if(!AR||typeof AR.repairTextLayer!=='function')throw new Error(t('مكوّن الإصلاح مش اتحمّل. جرّب تحدّث الصفحة.','The repair component did not load. Reload the page and try again.'));
+  c.prog(.25,t('بندوّر على جدول الحروف البايظ…','Looking for broken character maps…'));
+  const out=await AR.repairTextLayer(new Uint8Array(await buf(c.files[0])));
+  if(!out||!out.bytes)throw new Error(t('الملف ده مش من النوع اللي الأداة بتصلّحه: يا إما طبقة نصه سليمة أصلًا، يا إما محمي بباسورد أو تالف. مفيش حاجة نصلحها — ومش بنطلع نسخة مزيّفة عشان تبان إنها اشتغلت. لو عايز تقرا النص، استخدم «PDF إلى نص».','This file is not the kind this tool repairs: its text layer is already fine, or the file is password-protected or damaged. Nothing to repair — and we do not hand back a pretend copy. To read the text, use PDF to Text.'));
+  c.prog(.9,t('تجهيز الملف…','Preparing the file…'));
+  const fs2=out.fonts||[];const fl=fs2.map(f=>f.name+' ('+f.codes+')').join(' · ');
+  const notes={ok:[t('اتصلح جدول الحروف في '+fs2.length+' خط'+(fl?' — '+fl:'')+'. شكل الصفحات زي ما هو، اللي اتغير إن النص بقى قابل للنسخ والبحث.','Rebuilt the character map for '+fs2.length+' font'+(fs2.length===1?'':'s')+(fl?' — '+fl:'')+'. The pages look the same; what changed is that the text is copyable and searchable now.')],
+    warn:[t('الإصلاح بيخص طبقة النص بس. راجع النص بعد الإصلاح — خصوصًا التشكيل والأرقام — قبل ما تعتمد عليه.','The repair only touches the text layer. Check the text after repair — especially diacritics and numbers — before relying on it.')]};
+  return {res:[{name:base(c.files[0].name)+'-arabic-fixed.pdf',blob:new Blob([out.bytes],{type:'application/pdf'})}],notes}}},
 {id:'ocr',cat:'conv',ic:I('ocr'),col:'#d1fae5',n:['استخراج النص (OCR)','OCR - Image/PDF to Text'],d:['حوّل صور أو PDF ممسوح لنص عربي أو إنجليزي تقدر تنسخه.','Extract Arabic or English text from images or scanned PDFs.'],accept:PDF+','+IMG,multi:false,
  opts:[{id:'lang',type:'select',ar:'لغة النص',en:'Language',def:'ara+eng',ch:[['ara+eng','عربي + إنجليزي','Arabic + English'],['ara','عربي','Arabic'],['eng','إنجليزي','English']]},pagesOpt()],
  note:['أول مرة بس: بيتحمّل محرّك القراءة (حوالي ١٢ ميجا) — على نت بطيء ممكن ياخد وقت. أبطأ في الملفات الكبيرة. دقة العربي بتعتمد على وضوح الصورة، راجع النص بعد الاستخراج (التشكيل مش بيتقرا).','First time only: the reading engine is downloaded (about 12 MB) - on a slow connection that takes a while. It is slower on large files. Arabic accuracy depends on image clarity; review the result (diacritics are not read).'],
