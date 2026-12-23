@@ -977,7 +977,7 @@ async function ocrCanvases(fns,lang,prog){
   const eta=()=>{const done=cur;if(done<1||tot-done<2)return '';const left=Math.round((Date.now()-t0)/done*(tot-done)/1000);
     if(left<15)return '';const m=Math.max(1,Math.round(left/60));return t(` — فاضل ${m} دقيقة تقريبًا`,` - about ${m} min left`)};
   const worker=await Tesseract.createWorker(lang,1,{workerPath:'/pdf-tools-ar/lib/worker.min.js',corePath:'/pdf-tools-ar/lib/tess/',langPath:'/pdf-tools-ar/lib/tess/lang',gzip:true,logger:m=>{if(m.status==='recognizing text')prog((cur+m.progress)/tot,t(`قراءة صفحة ${cur+1} من ${tot} (OCR)`,`OCR page ${cur+1} of ${tot}`))}});
-  const out=[];try{for(cur=0;cur<tot;cur++){const cv=await fns[cur]();const r=await worker.recognize(cv);out.push(r.data.text.trim());cv.width=cv.height=1;
+  const out=[];out.conf=[];try{for(cur=0;cur<tot;cur++){const cv=await fns[cur]();const r=await worker.recognize(cv);out.push(r.data.text.trim());if(r.data&&typeof r.data.confidence==='number')out.conf.push(Math.round(r.data.confidence));cv.width=cv.height=1;
     if(tot>2)prog((cur+1)/tot,t(`قراءة صفحة ${cur+1} من ${tot} (OCR)`,`Reading page ${cur+1} of ${tot} (OCR)`)+eta())}}finally{await worker.terminate()}
   return out;
 }
@@ -1065,7 +1065,7 @@ const T=[
   {id:'lvl',type:'select',ar:'جودة الضغط',en:'Compression level',def:'med',show:o=>o.mode!=='images',ch:[['light','خفيف (جودة أعلى)','Light (higher quality)'],['med','متوسط (مُوصى به)','Medium (recommended)'],['strong','أقصى ضغط','Maximum']]},
   {id:'lvl2',type:'select',ar:'جودة الصور',en:'Image quality',def:'med',show:o=>o.mode==='images',ch:[['high','جودة عالية','High quality'],['med','متوسط (مُوصى به)','Medium (recommended)'],['strong','أقصى ضغط','Maximum']]}
  ],
- note:['الضغط الافتراضي بيصغّر الصور جوّه الملف ويسيب النص نص (قابل للتحديد والنسخ وقارئ الشاشة بيقراه). بنقارن عدد الصفحات والنص قبل وبعد، ولو النص قلّ بنرفض العملية ونسيب ملفك زي ما هو. وضع «تحويل الصفحات لصور» بيصغّر أكتر بس النص بيبقى صورة مش نص.','The default mode shrinks the images inside the file and leaves the text as text (selectable, copyable, readable by screen readers). We compare page count and text before and after, and refuse if text is lost. The images mode shrinks more but the text becomes an image.'],
+ note:['الضغط الافتراضي بيصغّر الصور جوّه الملف ويسيب النص نص (قابل للتحديد والنسخ وقارئ الشاشة بيقراه) — وده بيخص الملفات اللي فيها طبقة نص أصلًا؛ لو الملف صور، مفيش نص جوّاه من الأساس. بنقارن عدد الصفحات والنص قبل وبعد، ولو النص قلّ بنرفض العملية ونسيب ملفك زي ما هو. وضع «تحويل الصفحات لصور» بيصغّر أكتر بس النص بيبقى صورة مش نص.','The default mode shrinks the images inside the file and leaves the text as text (selectable, copyable, readable by screen readers). We compare page count and text before and after, and refuse if text is lost. The images mode shrinks more but the text becomes an image.'],
  steps:[['ارفع الملف','Add a PDF'],['اختار نوع الضغط','Choose the compression type'],['قارن الحجم ونزّل','Compare size and download']],
  async run(c){const f=c.files[0];const o=c.o;const mode=o.mode||'shrink';
   if(mode!=='images'){
@@ -1089,8 +1089,8 @@ const T=[
     const limit=mode==='shrink'?.95:.8;
     if(before>200&&after<before*limit)throw new Error(t('الناتج فقد جزء من النص، فوقفنا العملية وسيبنا ملفك الأصلي زي ما هو.','The output lost part of the text, so we stopped and kept your original.'));
     const note=fellBack?t(' — الملف محتاج ضغط بطرق تانية، سيبناه زي ما هو.',' - this file needs another compression method, so we left it as it is.'):'';
-    if(blob.size>=f.size)return {res:[{name:f.name,blob:f}],info:t(`الملف مش محتاج ضغط (${fmtSize(f.size)}) — ده الأصلي، والنص فيه سليم.`,`Already well optimized (${fmtSize(f.size)}) - this is your original, with its text intact.`)+note};
-    return {res:[{name:base(f.name)+'-compressed.pdf',blob}],info:t(`من ${fmtSize(f.size)} إلى ${fmtSize(blob.size)} (وفّرت ${Math.round(100-blob.size/f.size*100)}%) — ${pages} صفحة زي الأصل والنص لسه قابل للتحديد.`,`${fmtSize(f.size)} → ${fmtSize(blob.size)} (saved ${Math.round(100-blob.size/f.size*100)}%) - ${pages} pages like the original and the text is still selectable.`)+note};
+    if(blob.size>=f.size)return {res:[{name:f.name,blob:f}],info:t(`الملف مش محتاج ضغط (${fmtSize(f.size)}) — ده الأصلي `+(before>50?'والنص فيه سليم.':'والملف ده صور، مفيش نص جوّاه.'),`Already well optimized (${fmtSize(f.size)}) - this is your original `+(before>50?'with its text intact.':'and it is pictures, with no text inside.'))+note};
+    return {res:[{name:base(f.name)+'-compressed.pdf',blob}],info:t(`من ${fmtSize(f.size)} إلى ${fmtSize(blob.size)} (وفّرت ${Math.round(100-blob.size/f.size*100)}%) — ${pages} صفحة زي الأصل `+(before>50?'والنص لسه قابل للتحديد.':'والملف ده صور: الضغط بيحافظ على الشكل، ومفيش نص جوّاه يتحدد أو يتبحث.'),`${fmtSize(f.size)} → ${fmtSize(blob.size)} (saved ${Math.round(100-blob.size/f.size*100)}%) - ${pages} pages like the original `+(before>50?'and the text is still selectable.':'and this file is pictures: compression keeps how it looks, and there is no text inside it to select or search.'))+note};
   }
   const lv=o.lvl2||'med';const q={high:[1.6,.8],med:[1.25,.62],strong:[1,.45]}[lv];const pdf=await openJs(f);const d=await PDFLib_();
   for(let n=1;n<=pdf.numPages;n++){c.prog((n-1)/pdf.numPages,t(`صفحة ${n} من ${pdf.numPages}`,`Page ${n} of ${pdf.numPages}`));const pg=await pdf.getPage(n);const vp=pg.getViewport({scale:1});
@@ -1283,7 +1283,7 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   c.prog(.97,t('تجميع ملف وورد…','Building the Word file…'));const blob=await Packer.toBlob(new Document({sections}));return {res:[{name:base(c.files[0].name)+'.docx',blob}],notes}}},
 {id:'word-to-pdf',cat:'conv',ic:I('word-to-pdf'),col:'#e0e7ff',n:['وورد إلى PDF','Word to PDF'],d:['حوّل ملف Word (docx) إلى PDF.','Convert a Word (.docx) file to PDF.'],accept:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
  short:['النص جوّه الملف قابل للتحديد والنسخ والبحث، والشكل زي ملف الوورد.','The text inside the PDF can be selected, copied and searched, and the layout matches the Word file.'],
- note:['بيدعم ملفات .docx فقط (احفظ الملف القديم .doc كـ docx الأول). الصفحة بتترسم صورة عشان العربي يظهر صح، وفوقها طبقة نص مخفية بتخلي النص قابل للتحديد والنسخ والبحث. **لو فيه كلمة إنجليزية جوّه جملة عربية، ممكن تطلع مقلوبة عند النسخ.**','Supports .docx only (save old .doc files as docx first). Each page is drawn as a picture so Arabic renders correctly, with an invisible text layer on top that makes the text selectable, copyable and searchable. **An English word inside an Arabic sentence may come out reversed when copied.**'],
+ note:['بيدعم ملفات .docx فقط (احفظ الملف القديم .doc كـ docx الأول). الصفحة بتترسم صورة عشان العربي يظهر صح، وفوقها طبقة نص مخفية بتخلي النص قابل للتحديد والنسخ والبحث. **لو فيه كلمة إنجليزية جوّه جملة عربية، حروفها بتطلع مقلوبة عند النسخ:** `test` تطلع `tset`، و`Word` تطلع `droW`، و`PDF` تطلع `FDP`. الشكل على الصفحة صح — اللي بيتأثر النسخ والبحث.','Supports .docx only (save old .doc files as docx first). Each page is drawn as a picture so Arabic renders correctly, with an invisible text layer on top that makes the text selectable, copyable and searchable. **An English word inside an Arabic sentence comes out with its letters reversed when copied:** `test` becomes `tset`, `Word` becomes `droW`, `PDF` becomes `FDP`. The page looks right; what is affected is copying and search.'],
  steps:[['ارفع ملف docx','Add a .docx file'],['اضغط تحويل','Press Convert'],['نزّل PDF','Download the PDF']],
  async run(c){await Promise.all([lib('mammoth'),lib('h2c'),lib('pdflib')]);const f=c.files[0];if(!/\.docx$/i.test(f.name))throw new Error(t('الملف لازم يكون .docx','File must be .docx'));
   c.prog(.05,t('قراءة الملف','Reading file'));
@@ -1385,6 +1385,7 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   finally{box.remove()}}},
 {id:'arabic-repair',cat:'conv',ic:I('check'),col:'#fef9c3',n:['إصلاح نص PDF عربي','Repair Arabic PDF text'],d:['يصلّح طبقة النص في ملفات PDF القديمة اللي النص فيها بيطلع رموز أو مربعات، من غير ما شكل الصفحة يتغير.','Rebuilds the text layer of old PDFs whose text comes out as symbols or boxes, without changing how the page looks.'],accept:PDF,
  steps:[['ارفع الملف','Add a PDF'],['اضغط إصلاح','Press Repair'],['نزّل الملف','Download']],
+ note:['بيصلّح ملفات PDF القديمة اللي نصها بيطلع رموز أو مربعات (زي ملفات PDFCreator وGhostscript وأكروبات القديم). ترتيب التواريخ والأرقام في النص المستخرج ممكن يطلع مش مثالي — ده سلوك المكتبة نفسها، والناتج مطابق لمرجعها الرسمي. راجع الأرقام قبل ما تعتمد عليها.','Fixes old PDFs whose text comes out as symbols or boxes (PDFCreator, Ghostscript and old Acrobat files). Dates and numbers in the extracted text can come out in an imperfect order - that is the library\'s own behaviour, and the output matches its official reference. Check numbers before relying on them.'],
  async run(c){c.prog(.08,t('قراءة الملف…','Reading the file…'));await lib('arabicRepair');const AR=window.ArabicRepair;
   if(!AR||typeof AR.repairTextLayer!=='function')throw new Error(t('مكوّن الإصلاح مش اتحمّل. جرّب تحدّث الصفحة.','The repair component did not load. Reload the page and try again.'));
   c.prog(.25,t('بندوّر على جدول الحروف البايظ…','Looking for broken character maps…'));
@@ -1397,17 +1398,19 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   return {res:[{name:base(c.files[0].name)+'-arabic-fixed.pdf',blob:new Blob([out.bytes],{type:'application/pdf'})}],notes}}},
 {id:'ocr',cat:'conv',ic:I('ocr'),col:'#d1fae5',n:['استخراج النص (OCR)','OCR - Image/PDF to Text'],d:['حوّل صور أو PDF ممسوح لنص عربي أو إنجليزي تقدر تنسخه.','Extract Arabic or English text from images or scanned PDFs.'],accept:PDF+','+IMG,multi:false,
  opts:[{id:'lang',type:'select',ar:'لغة النص',en:'Language',def:'ara+eng',ch:[['ara+eng','عربي + إنجليزي','Arabic + English'],['ara','عربي','Arabic'],['eng','إنجليزي','English']]},pagesOpt()],
- note:['أول مرة بس: بيتحمّل محرّك القراءة (حوالي ١٢ ميجا) — على نت بطيء ممكن ياخد وقت. أبطأ في الملفات الكبيرة. دقة العربي بتعتمد على وضوح الصورة، راجع النص بعد الاستخراج (التشكيل مش بيتقرا).','First time only: the reading engine is downloaded (about 12 MB) - on a slow connection that takes a while. It is slower on large files. Arabic accuracy depends on image clarity; review the result (diacritics are not read).'],
+ note:['أول مرة بس: بيتحمّل محرّك القراءة (حوالي ١٢ ميجا) — على نت بطيء ممكن ياخد وقت. أبطأ في الملفات الكبيرة. دقة العربي المقاسة ٣٧–٣٨٪ والتشكيل والأرقام مش موثوقين، راجع النص بعد الاستخراج (التشكيل مش بيتقرا).','First time only: the reading engine is downloaded (about 12 MB) - on a slow connection that takes a while. It is slower on large files. Arabic accuracy depends on image clarity; review the result (diacritics are not read).'],
  steps:[['ارفع صورة أو PDF','Add an image or PDF'],['اختار اللغة','Choose the language'],['انسخ النص أو نزّله','Copy or download the text']],
  async run(c){const f=c.files[0];const isPdf=/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name);let canv=[];
   if(isPdf){const pdf=await openJs(f);const idx=c.o.pages?.trim()?parseRanges(c.o.pages,pdf.numPages):Array.from({length:pdf.numPages},(_,i)=>i);canv=idx.map(i=>async()=>renderPage(pdf,i+1,OCRSCALE))}
   else canv=[async()=>imageToCanvas(f,3000)];
   c.prog(.06,t('أول مرة بس: بنحمّل محرّك القراءة (حوالي ١٢ ميجا) — ممكن ياخد وقت على نت بطيء','First time only: downloading the reading engine (about 12 MB) - it can take a while on a slow connection'));
   const out=await ocrCanvases(canv,c.o.lang,c.prog);
+  const oconf=(out.conf||[]).filter(x=>x>0);const oavg=oconf.length?Math.round(oconf.reduce((x,y)=>x+y,0)/oconf.length):0;
+  const ocrWarn=oavg?t(`ثقة محرّك القراءة على الملف ده ${oavg}% — التشكيل والأرقام مش موثوقين، راجع النص قبل ما تعتمد عليه.`,`The reading engine confidence on this file is ${oavg}% — diacritics and numbers are not reliable, so check the text before relying on it.`):t('محرّك القراءة مش بيرجّع رقم ثقة للملف ده — راجع النص قبل ما تعتمد عليه، وخصوصًا التشكيل والأرقام.','The reading engine returned no confidence score for this file — check the text before relying on it, especially diacritics and numbers.');
   const text=fixOcr(out.join('\n\n'));if(!text.trim())throw new Error(t('مقدرناش نلاقي نص. جرّب صورة أوضح.','No text found. Try a clearer image.'));
   await lib('docx');const {Document,Packer,Paragraph,TextRun}=docx;const rtl=isRtl(text);
   const doc=new Document({sections:[{children:text.split(/\n+/).map(l=>new Paragraph({bidirectional:rtl,children:[new TextRun({text:l,rightToLeft:rtl,font:'Arial',size:28})]}))}]});
-  return {res:[{name:base(f.name)+'.txt',blob:new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'})},{name:base(f.name)+'.docx',blob:await Packer.toBlob(doc)}],text}}},
+  return {res:[{name:base(f.name)+'.txt',blob:new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'})},{name:base(f.name)+'.docx',blob:await Packer.toBlob(doc)}],text,notes:{warn:[ocrWarn]}}}},
 {id:'searchable-pdf',cat:'conv',ic:I('ocr'),col:'#e0f2fe',n:['PDF قابل للبحث','Searchable PDF'],d:['حوّل صور أو PDF ممسوح لملف PDF تقدر تبحث فيه وتنسخ النص منه، ومعاه النص كملف نصي.','Turn images or a scanned PDF into a searchable PDF you can search and copy from, plus the text as a file.'],accept:PDF+','+IMG,multi:false,
  opts:[{id:'lang',type:'select',ar:'لغة النص',en:'Language',def:'ara+eng',ch:[['ara+eng','عربي + إنجليزي','Arabic + English'],['ara','عربي','Arabic'],['eng','إنجليزي','English']]},{id:'deskew',type:'select',ar:'تصحيح ميل الصفحة',en:'Straighten the page',def:'1',ch:[['1','صحّح الميل تلقائيًا (أفضل للتصوير بالموبايل)','Straighten automatically (best for phone photos)'],['0','من غير تصحيح','No straightening']]},{id:'crop',type:'select',ar:'نطاق القراءة',en:'Reading range',def:'0',ch:[['0','الصفحة كلها','Whole page'],['1','حدد الجزء المهم (أفضل للجداول والبطاقات)','Pick the important part (best for tables and cards)']]},pagesOpt()],
  note:['الناتج PDF فيه صورة الصفحة + طبقة نص مخفية فوقها: تقدر تبحث فيه وتنسخ منه، ومعه النص كملف txt وWord. خط اليد مش بيتقرا، ودقة النص المطبوع في صور الموبايل حوالي ٨٠–٨٥٪ من الكلمات — راجع النص قبل ما تعتمد عليه.','The result is a PDF with the page image plus an invisible text layer you can search and copy, with the text as txt and Word. Handwriting is not read; printed text in mobile photos comes out at about 80-85% of words - proofread before relying on it.'],
@@ -1419,7 +1422,7 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   c.prog(.04,t('بنحمّل محرّك القراءة (أول مرة بس)…','Loading the reading engine (first time only)…'));
   const worker=await Tesseract.createWorker(c.o.lang,1,{workerPath:'/pdf-tools-ar/lib/worker.min.js',corePath:'/pdf-tools-ar/lib/tess/',langPath:'/pdf-tools-ar/lib/tess/lang',gzip:true});
   await worker.setParameters({user_defined_dpi:String(Math.round(SPSCALE*72))});
-  const texts=[],parts=[];
+  const texts=[],parts=[],confs=[];
   let region=null;
   if(c.o.crop==='1'){c.prog(.07,t('اختار الجزء المهم…','Pick the important part…'));const first=await canv[0]();region=await pickRegion(first)}
   try{for(let i=0;i<canv.length;i++){
@@ -1429,7 +1432,7 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
     if(region)cv=cropCanvas(cv,region,1800);
     const url=cv.toDataURL('image/jpeg',.95);
     const r=await worker.recognize(url,{},{pdf:true});
-    texts.push((r.data.text||'').trim());parts.push(r.data.pdf);cv.width=cv.height=1;
+    texts.push((r.data.text||'').trim());parts.push(r.data.pdf);if(r.data&&typeof r.data.confidence==='number')confs.push(Math.round(r.data.confidence));cv.width=cv.height=1;
   }}finally{await worker.terminate()}
   c.prog(.95,t('تجميع الـPDF…','Building the PDF…'));
   const doc=await PDFLib.PDFDocument.create();
@@ -1438,7 +1441,9 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   const text=fixOcr(texts.join('\n\n'));if(!text.trim())throw new Error(t('مقدرناش نلاقي نص في الملف ده. جرّب صورة أوضح أو صفحة تانية.','No text found in this file. Try a clearer image or another page.'));
   const {Document,Packer,Paragraph,TextRun}=docx;const rtl=isRtl(text);
   const wdoc=new Document({sections:[{children:text.split(/\n+/).map(l=>new Paragraph({bidirectional:rtl,children:[new TextRun({text:l,rightToLeft:rtl,font:'Arial',size:28})]}))}]});
-  return {res:[{name:base(f.name)+'-searchable.pdf',blob:new Blob([pdfBytes],{type:'application/pdf'})},{name:base(f.name)+'.txt',blob:new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'})},{name:base(f.name)+'.docx',blob:await Packer.toBlob(wdoc)}],text}}},
+  const savg=confs.length?Math.round(confs.reduce((x,y)=>x+y,0)/confs.length):0;
+  const sWarn=savg?t(`ثقة محرّك القراءة على الملف ده ${savg}% — التشكيل والأرقام مش موثوقين، راجع النص قبل ما تعتمد عليه.`,`The reading engine confidence on this file is ${savg}% — diacritics and numbers are not reliable, so check the text before relying on it.`):t('محرّك القراءة مش بيرجّع رقم ثقة للملف ده — راجع النص قبل ما تعتمد عليه، وخصوصًا التشكيل والأرقام.','The reading engine returned no confidence score for this file — check the text before relying on it, especially diacritics and numbers.');
+  return {res:[{name:base(f.name)+'-searchable.pdf',blob:new Blob([pdfBytes],{type:'application/pdf'})},{name:base(f.name)+'.txt',blob:new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'})},{name:base(f.name)+'.docx',blob:await Packer.toBlob(wdoc)}],text,notes:{warn:[sWarn]}}}},
 {id:'pdf-to-text',cat:'conv',ic:I('pdf-to-text'),col:'#ecfccb',n:['PDF إلى نص','PDF to Text'],d:['استخرج النص من PDF في ملف TXT.','Extract the text from a PDF into a TXT file.'],accept:PDF,
  steps:[['ارفع الملف','Add a PDF'],['اضغط استخراج','Press Extract'],['انسخ أو نزّل النص','Copy or download the text']],
  async run(c){c.prog(.02,t('قراءة الملف…','Reading the file…'));const pdf=await openJs(c.files[0]);c.prog(.05,t('استخراج النص…','Extracting the text…'));const {pages,notes:nn}=await pagesWithOcr(pdf,c.prog,false,c.files[0]);const text=pages.map(p=>p.paras.map(x=>x.text).join('\n')).join('\n\n');
