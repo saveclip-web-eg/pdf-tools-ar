@@ -1435,6 +1435,8 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   /* a font whose glyphs map to Latin codes shows up as Latin letters stuck inside Arabic words */
   {const mix=(text.match(/[\u0600-\u06FF][A-Za-z]|[A-Za-z][\u0600-\u06FF]/g)||[]).length;
    if(mix>0)notes.warn.push(t(`لقينا حروف أو تشكيل مش متحقّق في الناتج (${mix} موضع فيه حرف لاتيني جوّه كلمة عربية) — ده عيب في جدول حروف الملف نفسه. راجع النص قبل ما تستخدمه.`,`We found unverified characters in the output (${mix} places where a Latin letter sits inside an Arabic word) — the file's own character table is at fault. Proofread before using it.`));}
+  /* two or more English words side by side can come out in reversed word order (the file stores them in visual order) */
+  if(/[A-Za-z]{2,}[ \t]+[A-Za-z]{2,}/.test(text))notes.warn.push(t('لو السطر فيه أكتر من كلمة إنجليزية متجاورة، ترتيبهم ممكن يطلع مقلوب — راجع النص قبل ما تعتمد عليه.','If a line has two or more English words next to each other, their order can come out reversed — check the text before relying on it.'));
   notes.warn.push(t('التشكيل ممكن يتحرك حرف في بعض الملفات (الحروف نفسها بتفضل صح) — راجع النص لو التشكيل مهم.','Diacritics can shift by one letter in some files (the letters themselves stay correct) — proofread if diacritics matter.'));
   {const mm=pages.map((p,i)=>[i+1,p.miss||0]).filter(x=>x[1]>0);
    if(mm.length)notes.warn.push(t(`الصفحات ${mm.map(x=>x[0]).join('، ')}: فيها حروف الملف نفسه مش مسجّل لها حرف في جدول الحروف، فمقدرناش نعرفها وسيبنا مكانها فاضي. راجع النص.`,`Pages ${mm.map(x=>x[0]).join(', ')}: the file itself has glyphs with no character assigned in its font table, so they could not be identified and were left out. Please proofread.`))}
