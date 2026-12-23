@@ -434,7 +434,7 @@ async function extractPages(pdf,prog,only,glyphMode){
   const pages=[];const list=only||Array.from({length:pdf.numPages},(_,i)=>i+1);
   for(let k=0;k<list.length;k++){const n=list[k];
     prog(k/list.length,t(`قراءة الصفحة ${n} من ${pdf.numPages}`,`Reading page ${n} of ${pdf.numPages}`));
-    const page=await pdf.getPage(n);const vp=page.getViewport({scale:1});const tc=await page.getTextContent();
+    const page=await pdf.getPage(n);const vp=page.getViewport({scale:1});const tc=await page.getTextContent({disableCombineTextItems:true});
     try{await page.getOperatorList()}catch(e){}
     const items=[];
     if(glyphMode){for(const it of glyphsToItems(await glyphItems(page)))items.push(it)}
@@ -502,16 +502,30 @@ async function extractPages(pdf,prog,only,glyphMode){
       L.items.sort((a,b)=>L.rtl?((Math.round(b.x*2)-Math.round(a.x*2))||(b.w-a.w)):(a.x-b.x));
       /* ASCII digit runs keep their left-to-right reading order inside an RTL line */
       if(L.rtl){const dg=i=>/^[0-9]+$/.test(i.s);let k=0;
-        while(k<L.items.length){if(!dg(L.items[k])){k++;continue}let j=k;while(j<L.items.length&&dg(L.items[j]))j++;
+        while(k<L.items.length){if(!dg(L.items[k])){k++;continue}let j=k;
+          while(j<L.items.length){const t=(L.items[j].s||'').trim();
+            if(dg(L.items[j])){j++;continue}
+            /* a decimal separator between two digits belongs to the number, so 1.5 is not read as 5.1 */
+            if(/^[.,]$/.test(t)&&j+1<L.items.length&&dg(L.items[j+1])){j++;continue}
+            break}
           if(j-k>1)L.items.splice(k,j-k,...L.items.slice(k,j).reverse());k=j}}
       /* Latin words and number groups (dates, 2026, PDF, Word) read left-to-right too: re-sort those runs by x ascending */
       if(L.rtl){const LTR=/^[A-Za-z0-9][A-Za-z0-9]*[.,:;!?%\/-]?$/;let k=0;
         while(k<L.items.length){const s0=(L.items[k].s||'').trim();if(!s0||!LTR.test(s0)){k++;continue}
           let j=k+1;while(j<L.items.length){const t=(L.items[j].s||'').trim();
             if(LTR.test(t)){j++;continue}
-            if(L.items[j].sp&&j+1<L.items.length&&LTR.test((L.items[j+1].s||'').trim())){j++;continue}break}
-          if(j-k>1)L.items.splice(k,j-k,...L.items.slice(k,j).sort((a,b)=>a.x-b.x));k=j}}
-            /* a Latin line inside an Arabic (right-to-left) page: the trailing full stop is drawn at the visual left,
+            if(L.items[j].sp&&j+1<L.items.length&&LTR.test((L.items[j+1].s||'').trim())){j++;continue}
+            /* glyph-level items carry their own x: a plain word gap (no space item) is still the same phrase */
+            const pv=L.items[j-1],nx=L.items[j];
+            const nt=(nx.s||'').trim();
+            if((LTR.test(nt)||/^[.,:;!?]$/.test(nt))&&Math.abs(pv.x-(nx.x+nx.w))<0.45*L.h){j++;continue}
+            break}
+          if(j-k>1){const sl=L.items.slice(k,j).sort((a,b)=>a.x-b.x);
+            /* a full stop that ends the phrase is drawn at the visual left of it in a right-to-left line: put it back at the end */
+            if(sl.length>2&&/^[.,:;!?]$/.test((sl[0].s||'').trim())&&!/^[.,:;!?]$/.test((sl[1].s||'').trim()))sl.push(sl.shift());
+            L.items.splice(k,j-k,...sl)}k=j}}
+            if(window.__D4){const j=L.items.map(i=>i.s||'').join('');if(/PDF|خاتمة/.test(j))window.__D4.push({y:+L.y.toFixed(1),rtl:!!L.rtl,glyph:L.items.filter(i=>i.glyph).length,items:L.items.filter(i=>/PDF|test|Word/.test(i.s||'')).map(i=>[i.s,+i.x.toFixed(1),+i.w.toFixed(1)])});}
+      /* a Latin line inside an Arabic (right-to-left) page: the trailing full stop is drawn at the visual left,
          so it arrives first. Put it back at the end of the line, where it belongs in the text. */
       if(pageAr&&L.items.length>1){const PM=/^([.,;:!?\u060C\u061B\u061F]+)/;const last=L.items[L.items.length-1];
         const m=PM.exec(L.items[0].s||'');
@@ -1452,8 +1466,8 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   /* a font whose glyphs map to Latin codes shows up as Latin letters stuck inside Arabic words */
   {const mix=(text.match(/[\u0600-\u06FF][A-Za-z]|[A-Za-z][\u0600-\u06FF]/g)||[]).length;
    if(mix>0)notes.warn.push(t(`لقينا حروف أو تشكيل مش متحقّق في الناتج (${mix} موضع فيه حرف لاتيني جوّه كلمة عربية) — ده عيب في جدول حروف الملف نفسه. راجع النص قبل ما تستخدمه.`,`We found unverified characters in the output (${mix} places where a Latin letter sits inside an Arabic word) — the file's own character table is at fault. Proofread before using it.`));}
-  /* two or more English words side by side can come out in reversed word order (the file stores them in visual order) */
-  if(/[A-Za-z]{2,}[ \t]+[A-Za-z]{2,}/.test(text))notes.warn.push(t('لو السطر فيه أكتر من كلمة إنجليزية متجاورة، ترتيبهم ممكن يطلع مقلوب — راجع النص قبل ما تعتمد عليه.','If a line has two or more English words next to each other, their order can come out reversed — check the text before relying on it.'));
+  /* two or more English words side by side can come out in reversed word order, because the file itself draws them that way */
+  if(/[A-Za-z]{2,}[ \t]+[A-Za-z]{2,}/.test(text))notes.warn.push(t('لو السطر فيه أكتر من كلمة إنجليزية متجاورة، ترتيبهم ممكن يطلع مقلوب زي ما هو مرسوم في الملف نفسه — راجع النص قبل ما تعتمد عليه.','If a line has two or more English words next to each other, their order can come out the way the file itself draws it — check the text before relying on it.'));
   notes.warn.push(t('التشكيل ممكن يتحرك حرف في بعض الملفات (الحروف نفسها بتفضل صح) — راجع النص لو التشكيل مهم.','Diacritics can shift by one letter in some files (the letters themselves stay correct) — proofread if diacritics matter.'));
   {const mm=pages.map((p,i)=>[i+1,p.miss||0]).filter(x=>x[1]>0);
    if(mm.length)notes.warn.push(t(`الصفحات ${mm.map(x=>x[0]).join('، ')}: فيها حروف الملف نفسه مش مسجّل لها حرف في جدول الحروف، فمقدرناش نعرفها وسيبنا مكانها فاضي. راجع النص.`,`Pages ${mm.map(x=>x[0]).join(', ')}: the file itself has glyphs with no character assigned in its font table, so they could not be identified and were left out. Please proofread.`))}
