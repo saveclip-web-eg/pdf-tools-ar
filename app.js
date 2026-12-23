@@ -507,9 +507,11 @@ async function extractPages(pdf,prog,only,glyphMode){
       /* Latin words and number groups (dates, 2026, PDF, Word) read left-to-right too: re-sort those runs by x ascending */
       if(L.rtl){const LTR=/^[A-Za-z0-9][A-Za-z0-9]*[.,:;!?%\/-]?$/;let k=0;
         while(k<L.items.length){const s0=(L.items[k].s||'').trim();if(!s0||!LTR.test(s0)){k++;continue}
-          let j=k;while(j<L.items.length&&LTR.test((L.items[j].s||'').trim()))j++;
+          let j=k+1;while(j<L.items.length){const t=(L.items[j].s||'').trim();
+            if(LTR.test(t)){j++;continue}
+            if(L.items[j].sp&&j+1<L.items.length&&LTR.test((L.items[j+1].s||'').trim())){j++;continue}break}
           if(j-k>1)L.items.splice(k,j-k,...L.items.slice(k,j).sort((a,b)=>a.x-b.x));k=j}}
-      /* a Latin line inside an Arabic (right-to-left) page: the trailing full stop is drawn at the visual left,
+            /* a Latin line inside an Arabic (right-to-left) page: the trailing full stop is drawn at the visual left,
          so it arrives first. Put it back at the end of the line, where it belongs in the text. */
       if(pageAr&&L.items.length>1){const PM=/^([.,;:!?\u060C\u061B\u061F]+)/;const last=L.items[L.items.length-1];
         const m=PM.exec(L.items[0].s||'');
