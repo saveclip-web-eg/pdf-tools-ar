@@ -1273,8 +1273,8 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   {const rk=textRisk([{paras:[{text:riskTxt}]}]);if(rk.n)notes.warn.push(riskNote(rk));}
   c.prog(.97,t('تجميع ملف وورد…','Building the Word file…'));const blob=await Packer.toBlob(new Document({sections}));return {res:[{name:base(c.files[0].name)+'.docx',blob}],notes}}},
 {id:'word-to-pdf',cat:'conv',ic:I('word-to-pdf'),col:'#e0e7ff',n:['وورد إلى PDF','Word to PDF'],d:['حوّل ملف Word (docx) إلى PDF.','Convert a Word (.docx) file to PDF.'],accept:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
- short:['الصفحات بتطلع صور، فالنص مش قابل للتحديد ولا للبحث.','Pages come out as images, so the text is not selectable or searchable.'],
- note:['بيدعم ملفات .docx فقط (احفظ الملف القديم .doc كـ docx الأول). الصفحات بتتحفظ كصور عشان العربي يظهر صح، فالنص مش قابل للتحديد.','Supports .docx only (save old .doc files as docx first). Pages are saved as images so Arabic renders correctly, so text is not selectable.'],
+ short:['النص جوّه الملف قابل للتحديد والنسخ والبحث، والشكل زي ملف الوورد.','The text inside the PDF can be selected, copied and searched, and the layout matches the Word file.'],
+ note:['بيدعم ملفات .docx فقط (احفظ الملف القديم .doc كـ docx الأول). الصفحة بتترسم صورة عشان العربي يظهر صح، وفوقها طبقة نص مخفية بتخلي النص قابل للتحديد والنسخ والبحث. **لو فيه كلمة إنجليزية جوّه جملة عربية، ممكن تطلع مقلوبة عند النسخ.**','Supports .docx only (save old .doc files as docx first). Each page is drawn as a picture so Arabic renders correctly, with an invisible text layer on top that makes the text selectable, copyable and searchable. **An English word inside an Arabic sentence may come out reversed when copied.**'],
  steps:[['ارفع ملف docx','Add a .docx file'],['اضغط تحويل','Press Convert'],['نزّل PDF','Download the PDF']],
  async run(c){await Promise.all([lib('mammoth'),lib('h2c'),lib('pdflib')]);const f=c.files[0];if(!/\.docx$/i.test(f.name))throw new Error(t('الملف لازم يكون .docx','File must be .docx'));
   c.prog(.05,t('قراءة الملف','Reading file'));
