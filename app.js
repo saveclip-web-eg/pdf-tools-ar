@@ -429,7 +429,7 @@ function glyphsToItems(gl){
 const pf=x=>x.replace(/ا(?=الله)/g,'').replace(/\u0640/g,'');
 /* a font whose glyphs carry Latin codes puts stray Latin letters inside Arabic words
    (e.g. «مُحَGمَّدٌ») — they are artefacts, not content, so drop them */
-const stripGlyphJunk=t=>String(t).replace(/(?<=[\u0600-\u06FF\u064B-\u065F\u0670])[A-Za-z]+|[A-Za-z]+(?=[\u0600-\u06FF\u064B-\u065F\u0670])/g,'');
+const stripGlyphJunk=t=>String(t).replace(/(?<=[\u0600-\u06FF])[A-Za-z](?![A-Za-z0-9])|(?<![A-Za-z0-9])[A-Za-z](?=[\u0600-\u06FF])/g,'');
 async function extractPages(pdf,prog,only,glyphMode){
   const pages=[];const list=only||Array.from({length:pdf.numPages},(_,i)=>i+1);
   for(let k=0;k<list.length;k++){const n=list[k];
