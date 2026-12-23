@@ -233,7 +233,7 @@ function fixPageText(items){
   for(const i of ar){if(PFR.test(i.raw))hasPF=true;f+=arScore(nfk(i.raw));r+=arScore(nfk(vis2log(i.raw)))}
   const reverse=hasPF?(r>f):(r>f*1.5&&r>=4);
   let junk=0,tot=0;
-  for(const i of items){let n=(ARt.test(i.raw)&&reverse)?nfk(vis2log(i.raw)):nfk(i.raw);tot+=n.length;const c=n.replace(JUNK,'');junk+=n.length-c.length;i.s=c.replace(/\s+(?=[\u064B-\u065F\u0670])/g,'').replace(/ملسو هيلع هللا ىلص/g,'ﷺ').replace(/اهلل/g,'الله').replace(/ا(?=الله)/g,'')}
+  for(const i of items){let n=(ARt.test(i.raw)&&reverse)?nfk(vis2log(i.raw)):nfk(i.raw);tot+=n.length;const c=n.replace(JUNK,'');junk+=n.length-c.length;i.s=c.replace(/\u0640/g,'').replace(/\s+(?=[\u064B-\u065F\u0670])/g,'');if(/\u0640/.test(c)&&!i.s)i.nogap=true;const _z=i.s.replace(/ملسو هيلع هللا ىلص/g,'ﷺ').replace(/اهلل/g,'الله').replace(/ا(?=الله)/g,'');i.s=_z}
   return tot?junk/tot:0;
 }
 const OCRSCALE=3.2;
@@ -498,6 +498,10 @@ async function extractPages(pdf,prog,only,glyphMode){
         return !L.items.some(o=>o!==it&&o.s&&!o.sp&&o.x<it.x+.4&&o.x+o.w>it.x+it.w-.3)})}
     const mir=t=>t.replace(/[\u00AB\u00BB()\[\]{}<>]/g,c=>MIR[c]||c);
     for(const L of lines){
+      const hasSp=L.items.some(i=>i.sp&&i.s&&/^\s+$/.test(i.s));const gthr=hasSp?.25:.13;
+      /* glyph-level items: a line's own median letter gap tells us how wide a word space must be on this page */
+      {const gp=[];for(let q=1;q<L.items.length;q++){const a1=L.items[q-1],b1=L.items[q];const g=L.rtl?a1.x-(b1.x+b1.w):b1.x-(a1.x+a1.w);if(g>-0.5&&g<2*L.h)gp.push(g)}
+       gp.sort((x,y)=>x-y);const md=gp.length?gp[gp.length>>1]:0;const p75=gp.length?gp[Math.floor(gp.length*.75)]:0;const cut=(md+p75)/2/(L.h||10);L.gthr=Math.max(.2,Math.min(.9,cut))}
       const all=L.items.map(i=>i.s).join('');/* on an Arabic page a line carrying any Arabic is laid out right-to-left, even when Latin letters outnumber it (\u0628\u0640PDF) */L.rtl=isRtl(all)||(pageAr&&/[\u0600-\u06FF]/.test(all));
       L.items.sort((a,b)=>L.rtl?((Math.round(b.x*2)-Math.round(a.x*2))||(b.w-a.w)):(a.x-b.x));
       /* ASCII digit runs keep their left-to-right reading order inside an RTL line */
@@ -524,7 +528,8 @@ async function extractPages(pdf,prog,only,glyphMode){
             /* a full stop that ends the phrase is drawn at the visual left of it in a right-to-left line: put it back at the end */
             if(sl.length>2&&/^[.,:;!?]$/.test((sl[0].s||'').trim())&&!/^[.,:;!?]$/.test((sl[1].s||'').trim()))sl.push(sl.shift());
             L.items.splice(k,j-k,...sl)}k=j}}
-            if(window.__D4){const j=L.items.map(i=>i.s||'').join('');if(/PDF|خاتمة/.test(j))window.__D4.push({y:+L.y.toFixed(1),rtl:!!L.rtl,glyph:L.items.filter(i=>i.glyph).length,items:L.items.filter(i=>/PDF|test|Word/.test(i.s||'')).map(i=>[i.s,+i.x.toFixed(1),+i.w.toFixed(1)])});}
+            if(window.__D5){const j=L.items.map(i=>i.s||'').join('');if(/عل ى|الت ي/.test(j)&&window.__D5.length<3)window.__D5.push({h:+L.h.toFixed(1),order:j.slice(0,80),items:L.items.map(i=>[i.s,+i.x.toFixed(1),+i.w.toFixed(1),i.sp?1:0,i.nogap?1:0])});}
+      if(window.__D4){const j=L.items.map(i=>i.s||'').join('');if(/PDF|خاتمة/.test(j))window.__D4.push({y:+L.y.toFixed(1),rtl:!!L.rtl,glyph:L.items.filter(i=>i.glyph).length,items:L.items.filter(i=>/PDF|test|Word/.test(i.s||'')).map(i=>[i.s,+i.x.toFixed(1),+i.w.toFixed(1)])});}
       /* a Latin line inside an Arabic (right-to-left) page: the trailing full stop is drawn at the visual left,
          so it arrives first. Put it back at the end of the line, where it belongs in the text. */
       if(pageAr&&L.items.length>1){const PM=/^([.,;:!?\u060C\u061B\u061F]+)/;const last=L.items[L.items.length-1];
@@ -541,12 +546,12 @@ async function extractPages(pdf,prog,only,glyphMode){
       for(const it of L.items){
         let gap=0;const before=s.length;
         if(prev){gap=L.rtl?prev.x-(it.x+it.w):it.x-(prev.x+prev.w);
-          const endM=/[\u064B-\u065F\u0670]$/.test(s);if(gap>(it.glyph?.22:.06)*L.h&&!/\s$/.test(s)&&!/^\s/.test(it.s)&&!MARK.test(it.s)&&!(endM&&gap<=.5*L.h))s+=' '}
+          const endM=/[\u064B-\u065F\u0670]$/.test(s);if(!(prev&&prev.nogap)&&!it.nogap&&gap>(it.glyph?Math.max(.5,L.gthr):gthr)*L.h&&!/\s$/.test(s)&&!/^\s/.test(it.s)&&!MARK.test(it.s)&&!(endM&&gap<=.5*L.h))s+=' '}
         const ic=/\S/.test(it.s)?(it.col||''):null;
         if(!sg||gap>2.2*L.h||(ic!==null&&sg.col!==undefined&&sg.col!==ic&&/\S/.test(sg.s))){sg={s:'',x0:it.x,x1:it.x+it.w,bold:it.bold,col:ic===null?'':ic,fn:it.fn||''};L.segs.push(sg)}
         else if(sg.col===''&&ic)sg.col=ic;
         if(!sg.fn&&it.fn)sg.fn=it.fn;
-        else{if(gap>(it.glyph?.22:.06)*L.h&&!/\s$/.test(sg.s)&&!/^\s/.test(it.s)&&!MARK.test(it.s))sg.s+=' ';sg.x0=Math.min(sg.x0,it.x);sg.x1=Math.max(sg.x1,it.x+it.w)}
+        else{if(!(prev&&prev.nogap)&&!it.nogap&&gap>(it.glyph?Math.max(.5,L.gthr):gthr)*L.h&&!/\s$/.test(sg.s)&&!/^\s/.test(it.s)&&!MARK.test(it.s))sg.s+=' ';sg.x0=Math.min(sg.x0,it.x);sg.x1=Math.max(sg.x1,it.x+it.w)}
         sg.s+=it.s;s+=it.s;prev=it;
         {const dl=s.slice(before);const rc=ic===null?(L.runs.length?L.runs[L.runs.length-1].col:''):ic;if(!L.runs.length||(ic!==null&&L.runs[L.runs.length-1].col!==ic))L.runs.push({t:'',col:rc});L.runs[L.runs.length-1].t+=dl}
       }
@@ -554,6 +559,7 @@ async function extractPages(pdf,prog,only,glyphMode){
       if(pfPage&&L.rtl){const sw=t=>t.replace(/\u0649\u0644/g,'\u0644\u0649');s=sw(s);L.segs.forEach(g=>{g.s=sw(g.s)});L.runs.forEach(r=>{r.t=sw(r.t)})}
       if(pfPage&&L.rtl)s=mir(s)
       L.text=fixLamMarks(fixAllah(pf(s.replace(/\s+/g,' ').trim().replace(/^[\u064B-\u065F\u0670\s]+/,''))));L.segs.forEach(g=>{g.s=fixLamMarks(fixAllah(pf(pfPage&&L.rtl?mir(g.s):g.s)))});L.runs.forEach(r=>{r.t=fixLamMarks(fixAllah(pf(pfPage&&L.rtl?mir(r.t):r.t)))});
+      if(window.__D5&&/الباب عدد/.test((L.text||'').replace(/\s+/g,' '))&&window.__D5.length<2)window.__D5.push({h:+L.h.toFixed(1),text:(L.text||'').slice(0,60),items:L.items.map(x=>[x.s,+x.x.toFixed(1),+x.w.toFixed(1),x.sp?1:0,x.nogap?1:0])});
       if(gnum){const fx=t=>t.replace(/([\u0660-\u0669]{1,4}(?:\s*[\/\-.\u066B\u066C]+\s*[\u0660-\u0669]{1,4})+)|([\u0660-\u0669]{2,})/g,(m,d,n)=>[...(d||n)].reverse().join('')).replace(/([\u0660-\u0669])\s*-\s*([\u0660-\u0669])/g,'$1-$2');L.text=fx(L.text);L.segs.forEach(g=>{g.s=fx(g.s)});L.runs.forEach(r=>{r.t=fx(r.t)})}      L.x0=Math.min(...L.items.map(i=>i.x));L.x1=Math.max(...L.items.map(i=>i.x+i.w));
       const bl=L.items.filter(i=>i.bold).reduce((a,i)=>a+i.s.length,0);L.bold=bl>all.length*.6;
     }
@@ -651,7 +657,9 @@ async function extractPages(pdf,prog,only,glyphMode){
       try{const alt=(await extractPages(pdf,()=>{},[n],true))[0];
         if(alt&&alt.paras&&alt.paras.length){
           const gt=alt.paras.map(q=>q.text).join(' '),nt=paras.map(q=>q.text).join(' ');
-          if(markBad(gt)<=markBad(nt)&&gt.replace(/\s/g,'').length>=nt.replace(/\s/g,'').length*.85){alt.fn=alt.fn||pgfn;pages.push(alt);continue}
+          const swr=t=>{const w=String(t).split(/\s+/).filter(x=>x);if(!w.length)return 0;return w.filter(x=>x.length===1&&/[\u0600-\u06FF]/.test(x)).length/w.length};
+          const sg=swr(gt),sn=swr(nt);
+          if((sg<sn-0.005||(Math.abs(sg-sn)<=0.005&&markBad(gt)<=markBad(nt)))&&gt.replace(/\s/g,'').length>=nt.replace(/\s/g,'').length*.85){alt.fn=alt.fn||pgfn;pages.push(alt);continue}
         }
       }catch(e){console.warn('alt extract',e)}
     }
@@ -1466,6 +1474,9 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   /* a font whose glyphs map to Latin codes shows up as Latin letters stuck inside Arabic words */
   {const mix=(text.match(/[\u0600-\u06FF][A-Za-z]|[A-Za-z][\u0600-\u06FF]/g)||[]).length;
    if(mix>0)notes.warn.push(t(`لقينا حروف أو تشكيل مش متحقّق في الناتج (${mix} موضع فيه حرف لاتيني جوّه كلمة عربية) — ده عيب في جدول حروف الملف نفسه. راجع النص قبل ما تستخدمه.`,`We found unverified characters in the output (${mix} places where a Latin letter sits inside an Arabic word) — the file's own character table is at fault. Proofread before using it.`));}
+  /* broken words: if many output words are a single letter, the text is cut up and must not be presented as reliable */
+  {const ws=text.split(/\s+/).filter(x=>x);const brk=ws.length?ws.filter(x=>x.length===1&&/[\u0600-\u06FF]/.test(x)).length/ws.length:0;
+   if(brk>0.05)notes.warn.push(t(`النص المستخرج مش موثوق — ${Math.round(brk*100)}% من الكلمات مقطوعة (كلمة من حرف واحد). الملف ده بيرسم الحروف متباعدة، فالكلمات بتتقسم. جرّب «PDF قابل للبحث» أو راجع النص كلمة كلمة قبل ما تعتمد عليه.`,`The extracted text is not reliable - ${Math.round(brk*100)}% of the words are cut up (a word of one letter). This file draws its letters far apart, so words get split. Try Searchable PDF or check the text word by word before relying on it.`));}
   /* two or more English words side by side can come out in reversed word order, because the file itself draws them that way */
   if(/[A-Za-z]{2,}[ \t]+[A-Za-z]{2,}/.test(text))notes.warn.push(t('لو السطر فيه أكتر من كلمة إنجليزية متجاورة، ترتيبهم ممكن يطلع مقلوب زي ما هو مرسوم في الملف نفسه — راجع النص قبل ما تعتمد عليه.','If a line has two or more English words next to each other, their order can come out the way the file itself draws it — check the text before relying on it.'));
   notes.warn.push(t('التشكيل ممكن يتحرك حرف في بعض الملفات (الحروف نفسها بتفضل صح) — راجع النص لو التشكيل مهم.','Diacritics can shift by one letter in some files (the letters themselves stay correct) — proofread if diacritics matter.'));
