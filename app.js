@@ -1102,31 +1102,32 @@ const T=[
 {id:'edit',cat:'org',ic:I('sign'),col:'#e0f2fe',n:['كتابة نص على PDF','Add text to PDF'],d:['اكتب نص عربي فوق أي صفحة ونزّل نسخة جديدة من الملف. الملف الأصلي مايتغيّرش.','Type Arabic text on top of any page and download a new copy. The original file is untouched.'],accept:PDF,custom:'edit',
  steps:[['ارفع ملف PDF','Add a PDF'],['اضغط على الصفحة واكتب النص','Tap the page and type'],['نزّل الملف الجديد','Download the new file']],
  async run(c){
-   const out=await PDFLib_();const src=await openJs(c.files[0]);
+   /* the original pages are copied as they are, so the file's own text, fonts, tashkeel and
+      images survive; only the added text is drawn, as a small transparent PNG on top */
    const texts=(c.state&&c.state.texts)||[];
-   for(let n=1;n<=src.numPages;n++){
-     const page=await src.getPage(n);const vp=page.getViewport({scale:2});
-     const cv=document.createElement('canvas');cv.width=Math.ceil(vp.width);cv.height=Math.ceil(vp.height);
-     const g=cv.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cv.width,cv.height);
-     await page.render({canvasContext:g,viewport:vp}).promise;
-     const mine=texts.filter(t=>t.page===n);
-     for(const t of mine){
-       const size=t.size*2;g.save();g.fillStyle=t.color||'#111';
-       g.font=size+'px "Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif';
-       g.direction='rtl';g.textAlign='right';g.textBaseline='top';
-       const lines=String(t.text).split('\n');
-       /* keep the whole line inside the page: a right-aligned line that is wider than its x would run off the left edge */
-       let wid=0;lines.forEach(ln=>{wid=Math.max(wid,g.measureText(ln).width)});
-       const rx=Math.min(vp.width-4,Math.max(t.x*2,wid+6));
-       const ty=Math.max(size,Math.min(vp.height-size*1.35*lines.length,t.y*2));
-       lines.forEach((ln,k)=>{g.fillText(ln,rx,ty+k*size*1.35)});
-       g.restore();
-     }
-     const png=await toBlob(cv,'image/png');
-     const img=await out.embedPng(await png.arrayBuffer());
-     const pg=out.addPage([vp.width/2,vp.height/2]);
-     pg.drawImage(img,{x:0,y:0,width:vp.width/2,height:vp.height/2});
-     c.prog(n/src.numPages,'');
+   const src=await openLib(c.files[0]);
+   const out=await PDFLib_();
+   const cps=await out.copyPages(src,src.getPageIndices());
+   cps.forEach(p=>out.addPage(p));
+   const FONT='"Noto Naskh Arabic","Segoe UI",Tahoma,Arial,sans-serif';
+   for(const t of texts){
+     const pg=out.getPage((t.page||1)-1);if(!pg)continue;
+     const {width:W,height:H}=pg.getSize();const sc=2;
+     const size=(+t.size||14)*sc;const lines=String(t.text).split('\n');
+     const probe=document.createElement('canvas').getContext('2d');
+     probe.font=size+'px '+FONT;
+     let wid=0;lines.forEach(ln=>{wid=Math.max(wid,probe.measureText(ln).width)});
+     const lh=size*1.35,blockH=lh*lines.length;
+     const rx=Math.min(W*sc-4,Math.max((+t.x||0)*sc,wid+6));
+     const ty=Math.max(size,Math.min(H*sc-blockH,(+t.y||0)*sc));
+     const cv=document.createElement('canvas');
+     cv.width=Math.max(1,Math.ceil(wid)+2);cv.height=Math.max(1,Math.ceil(blockH)+2);
+     const g=cv.getContext('2d');
+     g.font=size+'px '+FONT;g.direction='rtl';g.textAlign='right';g.textBaseline='top';g.fillStyle=t.color||'#111';
+     lines.forEach((ln,k)=>g.fillText(ln,cv.width-1,k*lh));
+     const img=await out.embedPng(await (await toBlob(cv,'image/png')).arrayBuffer());
+     pg.drawImage(img,{x:(rx-wid)/sc,y:H-(ty+blockH)/sc,width:cv.width/sc,height:cv.height/sc});
+     cv.width=cv.height=1;
    }
    return [{name:'edited.pdf',blob:await saveDoc(out)}];
  }},
