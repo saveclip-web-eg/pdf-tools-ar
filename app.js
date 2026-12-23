@@ -427,6 +427,9 @@ function glyphsToItems(gl){
   return res;
 }
 const pf=x=>x.replace(/ا(?=الله)/g,'').replace(/\u0640/g,'');
+/* a font whose glyphs carry Latin codes puts stray Latin letters inside Arabic words
+   (e.g. «مُحَGمَّدٌ») — they are artefacts, not content, so drop them */
+const stripGlyphJunk=t=>String(t).replace(/(?<=[\u0600-\u06FF\u064B-\u065F\u0670])[A-Za-z]+|[A-Za-z]+(?=[\u0600-\u06FF\u064B-\u065F\u0670])/g,'');
 async function extractPages(pdf,prog,only,glyphMode){
   const pages=[];const list=only||Array.from({length:pdf.numPages},(_,i)=>i+1);
   for(let k=0;k<list.length;k++){const n=list[k];
@@ -621,6 +624,7 @@ async function extractPages(pdf,prog,only,glyphMode){
         tb.w=wv;
       }
     }catch(e){console.warn('col rules',e)}}
+    paras.forEach(q=>{q.text=stripGlyphJunk(q.text);if(q.runs)q.runs.forEach(r=>{r.t=stripGlyphJunk(r.t)})});
     const pg={w:vp.width,h:vp.height,lines:ls,paras,miss,broken:why,fn:pgfn,score:arScore(items.map(i=>i.s).join(' ')),arabic:(items.map(i=>i.raw).join('').match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g)||[]).length>20,tbls};
     /* separate mark glyphs: the plain string order can misplace them, so also build from the glyph order and keep
        whichever reconstruction attaches the marks correctly */
@@ -1423,6 +1427,9 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
  async run(c){c.prog(.02,t('قراءة الملف…','Reading the file…'));const pdf=await openJs(c.files[0]);c.prog(.05,t('استخراج النص…','Extracting the text…'));const {pages,notes:nn}=await pagesWithOcr(pdf,c.prog,false,c.files[0]);const text=pages.map(p=>p.paras.map(x=>x.text).join('\n')).join('\n\n');
   if(!text.trim())throw new Error(t('مفيش نص في الملف.','No text found.'));
   const notes={ok:[t('النص اتاخد مباشرة من الملف حيث أمكن.','Text was taken directly from the file where possible.')],warn:[]};
+  /* a font whose glyphs map to Latin codes shows up as Latin letters stuck inside Arabic words */
+  {const mix=(text.match(/[\u0600-\u06FF][A-Za-z]|[A-Za-z][\u0600-\u06FF]/g)||[]).length;
+   if(mix>0)notes.warn.push(t(`لقينا حروف أو تشكيل مش متحقّق في الناتج (${mix} موضع فيه حرف لاتيني جوّه كلمة عربية) — ده عيب في جدول حروف الملف نفسه. راجع النص قبل ما تستخدمه.`,`We found unverified characters in the output (${mix} places where a Latin letter sits inside an Arabic word) — the file's own character table is at fault. Proofread before using it.`));}
   notes.warn.push(t('التشكيل ممكن يتحرك حرف في بعض الملفات (الحروف نفسها بتفضل صح) — راجع النص لو التشكيل مهم.','Diacritics can shift by one letter in some files (the letters themselves stay correct) — proofread if diacritics matter.'));
   {const mm=pages.map((p,i)=>[i+1,p.miss||0]).filter(x=>x[1]>0);
    if(mm.length)notes.warn.push(t(`الصفحات ${mm.map(x=>x[0]).join('، ')}: فيها حروف الملف نفسه مش مسجّل لها حرف في جدول الحروف، فمقدرناش نعرفها وسيبنا مكانها فاضي. راجع النص.`,`Pages ${mm.map(x=>x[0]).join(', ')}: the file itself has glyphs with no character assigned in its font table, so they could not be identified and were left out. Please proofread.`))}
