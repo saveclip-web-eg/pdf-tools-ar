@@ -455,6 +455,9 @@ async function extractPages(pdf,prog,only,glyphMode){
       const grab=()=>{for(const it of items){if(it.fn||!it._f)continue;try{const f=page.commonObjs.get(it._f);const nm=famName(f&&f.name);if(nm)it.fn=nm}catch(e){}}};
       grab();if(items.some(i=>!i.fn)){await new Promise(r=>setTimeout(r,150));grab()}
     }
+    /* pdf.js hands back presentation forms (\uFB50-\uFDFF / \uFE70-\uFEFF: \uFE71 \uFEA0 ...) laid out visually.
+       Folding them to their base letters with NFKC first makes every later step (direction, ordering, marks) see real Arabic. */
+    for(const it of items){if(it.raw&&/[\uFB50-\uFDFF\uFE70-\uFEFF]/.test(it.raw))it.raw=it.raw.normalize('NFKC')}
     const mkCount=items.filter(i=>/^[\u064B-\u065F\u0670\u06D6-\u06ED]+$/.test(i.raw)).length;
     const pfPage=items.filter(i=>/[\uFB50-\uFDFF\uFE70-\uFEFF]/.test(i.raw)).length>Math.max(2,items.length*.3);
     const junk=glyphMode?0:fixPageText(items);if(glyphMode)for(const i of items)i.s=i.raw.normalize('NFKC').replace(JUNK,'').replace(/ملسو هيلع هللا ىلص/g,'ﷺ').replace(/اهلل/g,'الله').replace(/ا(?=الله)/g,'');const why=pageIsBroken(items,junk);
@@ -495,7 +498,7 @@ async function extractPages(pdf,prog,only,glyphMode){
         return !L.items.some(o=>o!==it&&o.s&&!o.sp&&o.x<it.x+.4&&o.x+o.w>it.x+it.w-.3)})}
     const mir=t=>t.replace(/[\u00AB\u00BB()\[\]{}<>]/g,c=>MIR[c]||c);
     for(const L of lines){
-      const all=L.items.map(i=>i.s).join('');L.rtl=isRtl(all);
+      const all=L.items.map(i=>i.s).join('');/* on an Arabic page a line carrying any Arabic is laid out right-to-left, even when Latin letters outnumber it (\u0628\u0640PDF) */L.rtl=isRtl(all)||(pageAr&&/[\u0600-\u06FF]/.test(all));
       L.items.sort((a,b)=>L.rtl?((Math.round(b.x*2)-Math.round(a.x*2))||(b.w-a.w)):(a.x-b.x));
       /* ASCII digit runs keep their left-to-right reading order inside an RTL line */
       if(L.rtl){const dg=i=>/^[0-9]+$/.test(i.s);let k=0;
