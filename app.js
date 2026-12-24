@@ -429,6 +429,11 @@ function glyphsToItems(gl){
 const pf=x=>x.replace(/ا(?=الله)/g,'').replace(/\u0640/g,'');
 /* a font whose glyphs carry Latin codes puts stray Latin letters inside Arabic words
    (e.g. «مُحَGمَّدٌ») — they are artefacts, not content, so drop them */
+/* lam-alef ligature split in visual order: «األزمات» instead of «الأزمات». The swap is deterministic, not a guess. */
+const fixLamAlef=t=>String(t)
+  .replace(/\u0627([\u0623\u0625\u0622])\u0644/g,(m,h)=>'\u0627\u0644'+h)
+  .replace(/\u0627([\u0623\u0625\u0622])/g,'$1');
+const lamAlefLeft=t=>{const m=String(t).match(/[\u0627][\u0623\u0625\u0622]/g);return m?m.length:0};
 const stripGlyphJunk=t=>String(t).replace(/(?<=[\u0600-\u06FF])[A-Za-z](?![A-Za-z0-9])|(?<![A-Za-z0-9])[A-Za-z](?=[\u0600-\u06FF])/g,'');
 async function extractPages(pdf,prog,only,glyphMode){
   const pages=[];const list=only||Array.from({length:pdf.numPages},(_,i)=>i+1);
@@ -649,7 +654,7 @@ async function extractPages(pdf,prog,only,glyphMode){
         tb.w=wv;
       }
     }catch(e){console.warn('col rules',e)}}
-    paras.forEach(q=>{q.text=stripGlyphJunk(q.text);if(q.runs)q.runs.forEach(r=>{r.t=stripGlyphJunk(r.t)})});
+    paras.forEach(q=>{q.text=fixLamAlef(stripGlyphJunk(q.text));if(q.runs)q.runs.forEach(r=>{r.t=fixLamAlef(stripGlyphJunk(r.t))})});
     const pg={w:vp.width,h:vp.height,lines:ls,paras,miss,broken:why,fn:pgfn,score:arScore(items.map(i=>i.s).join(' ')),arabic:(items.map(i=>i.raw).join('').match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g)||[]).length>20,tbls};
     /* separate mark glyphs: the plain string order can misplace them, so also build from the glyph order and keep
        whichever reconstruction attaches the marks correctly */
@@ -1242,6 +1247,8 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
    notes.ok.push(t(`الشكل زي الأصل (الصور والألوان والخلفيات والزخارف) والنص قابل للتعديل والبحث: ${r.textBoxes} سطر، كل سطر في مربع نص ثابت في مكانه.`,`The page keeps the original look (images, colors, backgrounds, decoration) and the text is editable and searchable: ${r.textBoxes} lines, each in a text box fixed at its place.`));
    {const mm=pages.map((p,i)=>[i+1,p.miss||0]).filter(x=>x[1]>0);
     if(mm.length)notes.warn.push(t(`الصفحات ${mm.map(x=>x[0]).join('، ')}: فيها حروف الملف نفسه مش مسجّل لها حرف في جدول الحروف، فمقدرناش نعرفها وسيبنا مكانها فاضي. راجع النص.`,`Pages ${mm.map(x=>x[0]).join(', ')}: the file itself has glyphs with no character assigned in its font table, so they could not be identified and were left out. Please proofread.`));}
+   {const la=pages.map((p2,i2)=>[i2+1,lamAlefLeft((p2.paras||[]).map(q=>q.text||'').join(' '))]).filter(x=>x[1]>0);
+    if(la.length)notes.warn.push(t(`الصفحات ${la.map(x=>x[0]).join('، ')}: فيها ${la.reduce((a2,x)=>a2+x[1],0)} حالة لام-ألف مقلوبة (زي «األزمات» بدل «الأزمات») — الملف بيرسم اللام والألف بترتيب مقلوب. راجع النص.`,`Pages ${la.map(x=>x[0]).join(', ')}: ${la.reduce((a2,x)=>a2+x[1],0)} lam-alef cases are inverted (like «األزمات» instead of «الأزمات») - the file draws the lam and the alef in reversed order. Check the text.`));}
    if(nn.fixed.length)notes.ok.push(t(`الصفحات ${nn.fixed.join('، ')}: ترميز الخط كان مكسور فاستخرجنا النص من خريطة الحروف داخل الخط، بالتشكيل.`,`Pages ${nn.fixed.join(', ')}: broken font encoding, text recovered from the font's glyph map, diacritics kept.`));
    notes.warn.push(t('النص في وورد بياخد نفس خط الأصل لو الخط متاح على جهازك (زي Noto Naskh Arabic)؛ لو مش متاح، وورد بيستبدله بخط تاني فشكل الحروف هيختلف. الخلفية (صورة الصفحة) فيها شكل الخط الأصلي. لو عدّلت كلمة، النص بيظهر بنفس الخط فوق مكان الخط الأصلي المطموس، فلو غيّرت طول السطر ممكن يتزحزح.','The text keeps the original font when it is installed on your machine (e.g. Noto Naskh Arabic); otherwise Word substitutes one and letter shapes differ. The page picture behind shows the original lettering with the text areas cleared. If you edit a line, it stays in its own box, so a much longer line may overflow its box.'));
    if(r.imgOnly.length)notes.warn.push(t(`الصفحات ${r.imgOnly.join('، ')}: ممسوحة/OCR فاتحطت كصورة بس، من غير نص قابل للتعديل. استخدم "نص قابل للتعديل" أو OCR لها.`,`Pages ${r.imgOnly.join(', ')}: scanned or OCR pages are picture-only here, with no editable text. Use "Editable text" or OCR for them.`));
@@ -1482,6 +1489,8 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
   notes.warn.push(t('التشكيل ممكن يتحرك حرف في بعض الملفات (الحروف نفسها بتفضل صح) — راجع النص لو التشكيل مهم.','Diacritics can shift by one letter in some files (the letters themselves stay correct) — proofread if diacritics matter.'));
   {const mm=pages.map((p,i)=>[i+1,p.miss||0]).filter(x=>x[1]>0);
    if(mm.length)notes.warn.push(t(`الصفحات ${mm.map(x=>x[0]).join('، ')}: فيها حروف الملف نفسه مش مسجّل لها حرف في جدول الحروف، فمقدرناش نعرفها وسيبنا مكانها فاضي. راجع النص.`,`Pages ${mm.map(x=>x[0]).join(', ')}: the file itself has glyphs with no character assigned in its font table, so they could not be identified and were left out. Please proofread.`))}
+   {const la=pages.map((p2,i2)=>[i2+1,lamAlefLeft((p2.paras||[]).map(q=>q.text||'').join(' '))]).filter(x=>x[1]>0);
+    if(la.length)notes.warn.push(t(`الصفحات ${la.map(x=>x[0]).join('، ')}: فيها ${la.reduce((a2,x)=>a2+x[1],0)} حالة لام-ألف مقلوبة (زي «األزمات» بدل «الأزمات») — الملف بيرسم اللام والألف بترتيب مقلوب. راجع النص.`,`Pages ${la.map(x=>x[0]).join(', ')}: ${la.reduce((a2,x)=>a2+x[1],0)} lam-alef cases are inverted (like «األزمات» instead of «الأزمات») - the file draws the lam and the alef in reversed order. Check the text.`));}
   if(nn.ocr.length)notes.warn.push(t(`الصفحات ${nn.ocr.join('، ')} اتقرت بالـOCR (النص المضمّن تالف أو الصفحة صورة): التشكيل بيضيع وراجع النص.`,`Pages ${nn.ocr.join(', ')} were read with OCR (embedded text unusable or the page is an image): diacritics are lost, please proofread.`));
   return {res:[{name:base(c.files[0].name)+'.txt',blob:new Blob(['\ufeff'+text],{type:'text/plain;charset=utf-8'})}],text,notes}}},
 {id:'image-converter',cat:'img',ic:I('image-converter'),col:'#fce7f3',n:['تحويل وضغط الصور','Image Converter & Compressor'],d:['حوّل بين JPG وPNG وWebP وصغّر الحجم والأبعاد.','Convert between JPG, PNG and WebP, shrink size and dimensions.'],accept:IMG,multi:true,min:1,
