@@ -590,6 +590,7 @@ async function extractPages(pdf,prog,only,glyphMode){
     for(const p of paras){const w=p.x1-p.x0,cx=(p.x0+p.x1)/2;
       const mid=Math.abs(cx-vp.width/2)<.04*vp.width&&Math.abs(cx-(minX+maxX)/2)<.05*full;p.align=((p.n===1||p.h>16)&&w<.9*full&&mid)?'center':(p.n>1&&p.h<=16&&w>.92*full)?'both':'';}
     const miss=items.filter(i=>/\u0000/.test(i.raw)).length;
+    const unmapped=items.filter(i=>/\uFFFD/.test(i.raw)).length;
     const fcount={};for(const it of items)if(it.fn)fcount[it.fn]=(fcount[it.fn]||0)+1;
     const pgfn=Object.keys(fcount).sort((a,b)=>fcount[b]-fcount[a])[0]||'';
 
@@ -655,7 +656,7 @@ async function extractPages(pdf,prog,only,glyphMode){
       }
     }catch(e){console.warn('col rules',e)}}
     paras.forEach(q=>{q.text=fixLamAlef(stripGlyphJunk(q.text));if(q.runs)q.runs.forEach(r=>{r.t=fixLamAlef(stripGlyphJunk(r.t))})});
-    const pg={w:vp.width,h:vp.height,lines:ls,paras,miss,broken:why,fn:pgfn,score:arScore(items.map(i=>i.s).join(' ')),arabic:(items.map(i=>i.raw).join('').match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g)||[]).length>20,tbls};
+    const pg={w:vp.width,h:vp.height,lines:ls,paras,miss,unmapped,broken:why,fn:pgfn,score:arScore(items.map(i=>i.s).join(' ')),arabic:(items.map(i=>i.raw).join('').match(/[\u0600-\u06FF\uFB50-\uFDFF\uFE70-\uFEFF]/g)||[]).length>20,tbls};
     /* separate mark glyphs: the plain string order can misplace them, so also build from the glyph order and keep
        whichever reconstruction attaches the marks correctly */
     if(!glyphMode&&((mkCount>=6&&pfPage)||pageAr)){
@@ -833,8 +834,11 @@ async function pagesWithOcr(pdf,prog,force,file){
   }
   {const bad=pages.map((p,i)=>[i+1,p.miss||0]).filter(x=>x[1]>0);
    const tot=bad.reduce((a,x)=>a+x[1],0);
-   if(tot>5){notes.stop=[t(`الملف ده فيه ${tot} حرف مش قادرين نطابقهم (صفحات ${bad.map(x=>x[0]).join('، ')})، والنتيجة ممكن تكون ناقصة حروف. متعتمدش عليها في نص مهم (قرآن أو أدعية) قبل ما تراجعها على الأصل.`,
-                   `This file has ${tot} characters we could not match (pages ${bad.map(x=>x[0]).join(', ')}), so the result may be missing letters. Do not rely on it for important text (Quran or supplications) before checking it against the original.`)]}}
+   if(tot>5){notes.stop=[].concat(notes.stop||[],t(`الملف ده فيه ${tot} حرف مش قادرين نطابقهم (صفحات ${bad.map(x=>x[0]).join('، ')})، والنتيجة ممكن تكون ناقصة حروف. متعتمدش عليها في نص مهم (قرآن أو أدعية) قبل ما تراجعها على الأصل.`,
+                   `This file has ${tot} characters we could not match (pages ${bad.map(x=>x[0]).join(', ')}), so the result may be missing letters. Do not rely on it for important text (Quran or supplications) before checking it against the original.`))}}
+  {const ub=pages.map((p,i)=>[i+1,p.unmapped||0]).filter(x=>x[1]>0);
+   const ut=ub.reduce((a,x)=>a+x[1],0);
+   if(ut>5)notes.stop=[].concat(notes.stop||[],t(`الصفحات ${ub.map(x=>x[0]).join('، ')}: الملف بيرسم ${ut} حرف من غير حرف معروف في جدول الخطوط بتاعه، فالحروف دي ناقصة من النص المستخرج (بتطلع فراغ في مكانها). راجع النص على الأصل قبل ما تعتمد عليه.`,`Pages ${ub.map(x=>x[0]).join(', ')}: the file draws ${ut} letters with no known character in its font table, so those letters are missing from the extracted text (they come out as blanks). Check the text against the original before relying on it.`))}
   return {pages,notes};
 }
 
@@ -1477,9 +1481,9 @@ const riskNote=rk=>t(`لقينا حروف أو تشكيل مش متحقّق في
  steps:[['ارفع الملف','Add a PDF'],['اضغط استخراج','Press Extract'],['انسخ أو نزّل النص','Copy or download the text']],
  async run(c){c.prog(.02,t('قراءة الملف…','Reading the file…'));const pdf=await openJs(c.files[0]);c.prog(.05,t('استخراج النص…','Extracting the text…'));const {pages,notes:nn}=await pagesWithOcr(pdf,c.prog,false,c.files[0]);const text=pages.map(p=>p.paras.map(x=>x.text).join('\n')).join('\n\n');
   if(!text.trim())throw new Error(t('مفيش نص في الملف.','No text found.'));
-  const notes={ok:[t('النص اتاخد مباشرة من الملف حيث أمكن.','Text was taken directly from the file where possible.')],warn:[]};
+  const notes={ok:[t('النص اتاخد مباشرة من الملف حيث أمكن.','Text was taken directly from the file where possible.')],warn:[]};if(nn.stop)notes.stop=nn.stop;
   /* a font whose glyphs map to Latin codes shows up as Latin letters stuck inside Arabic words */
-  {const mix=(text.match(/[\u0600-\u06FF][A-Za-z]|[A-Za-z][\u0600-\u06FF]/g)||[]).length;
+  {const mix=(text.match(/(?<=[\u0600-\u06FF])[A-Za-z](?![A-Za-z0-9])|(?<![A-Za-z0-9])[A-Za-z](?=[\u0600-\u06FF])/g)||[]).length;
    if(mix>0)notes.warn.push(t(`لقينا حروف أو تشكيل مش متحقّق في الناتج (${mix} موضع فيه حرف لاتيني جوّه كلمة عربية) — ده عيب في جدول حروف الملف نفسه. راجع النص قبل ما تستخدمه.`,`We found unverified characters in the output (${mix} places where a Latin letter sits inside an Arabic word) — the file's own character table is at fault. Proofread before using it.`));}
   /* broken words: if many output words are a single letter, the text is cut up and must not be presented as reliable */
   {const ws=text.split(/\s+/).filter(x=>x);const brk=ws.length?ws.filter(x=>x.length===1&&/[\u0600-\u06FF]/.test(x)).length/ws.length:0;
